@@ -71,6 +71,14 @@ LONG = 16
 # in 10^9 per position.
 GENERIC = "generic-"
 VENDOR_RUN = 10
+# A generic rule that matched a vendor's token (`xoxb-…`, `ghp_…`) judges its runs as the vendor's rule would: the digits
+# of a Slack token make a run of six about once in 20,000 tokens.
+VENDOR_PREFIX = re.compile(r"(?:xox[abposr]|xapp)-|gh[pousr]_|github_pat_|[sr]k_(?:live|test)_|glpat-|(?:AKIA|ASIA)[A-Z0-9]{16}")
+# A plain assignment in code or an environment file (`password = "…"`, `DB_PASSWORD=…`, `'password' => …`), unlike a
+# dependency's declaration (`'@inquirer/password': 4.0.23`, `password-strength==0.0.3`): a version-shaped value assigned
+# to a password there is the password (`2024.12-Summer`).
+PLAIN_ASSIGNMENT = re.compile(r"""(?:^|[^=!<>~])(?:=>?|:=)[\s"'`]*$""")
+MANIFEST_SUFFIXES = (".toml", ".lock", ".gradle", ".kts", ".cfg")
 # `your`/`my` only with the credential word that follows it (`YOUR-ACCESS-TOKEN`, `my_api_key`, `sk_test_your_key`):
 # alone, `_my-` turns up in a random base64url token about once in 20,000.
 PLACEHOLDER_WORD = re.compile(
@@ -220,7 +228,7 @@ def _counted(value: str, run: int = RUN) -> bool:
 def _run_placeholder(rule: str, value: str) -> bool:
     """A placeholder by a run (RUN, GENERIC, VENDOR_RUN): of six for a generic rule but a password's, of VENDOR_RUN for
     a vendor's."""
-    if rule.startswith(GENERIC):
+    if rule.startswith(GENERIC) and not VENDOR_PREFIX.match(value):
         return rule != GENERIC_PASSWORD and _counted(value)
     return _counted(value, VENDOR_RUN)
 
@@ -296,6 +304,10 @@ def _version(value: str) -> bool:
     if not VERSION_SPEC.fullmatch(value):
         return False
     return not any(len(part) >= TOKENISH and _classes(part) >= 3 for part in re.split(r"[.+-]", value))
+
+
+def _plain_assignment(path: str, before: str) -> bool:
+    return not path.lower().endswith(MANIFEST_SUFFIXES) and bool(PLAIN_ASSIGNMENT.search(before))
 
 
 def _pem_without_body(value: str) -> bool:
@@ -417,7 +429,7 @@ def verdict(rule: str, path: str, line: str, value: str | None, around: tuple[st
         return "keyless"
     if _digest(before, _key(line, value), value):
         return "checksum"
-    if _version(value):
+    if _version(value) and not (rule == GENERIC_PASSWORD and _plain_assignment(path, before)):
         return "version"
     if _download_link(before, value):
         return "link"

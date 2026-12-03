@@ -338,6 +338,15 @@ class TokenPropertyTests(unittest.TestCase):
             self.assertIn(sf.verdict("github-pat", "src/a.py", "", placeholder), ("placeholder", "identifier"), placeholder)
         # Found by Hypothesis in the nightly run: `_my-` inside a random token is no placeholder.
         self.assertIsNone(sf.verdict("jwt", "tests/a.py", "", "zfPncFZQDV8E0Yv5F0umWPJYsLIhQcMfszb5q9s9Cq_my-yE"))
+        # Also from the nightly run: six equal digits inside a Slack token a generic rule matched, and a password shaped
+        # like a version assigned in code, are findings; a dependency's version under a password-named package is not.
+        slack = SECRET_SHAPES["slack"](random.Random(2911))  # the nightly's case: its second number holds 666666
+        self.assertIn("666666", slack)
+        self.assertIsNone(sf.verdict("generic-api-key", "a.ts", f'url = "https://api.example.com/v1/items?token={slack}', slack))
+        self.assertIsNone(sf.verdict(PASSWORD, "src/a.js", 'var password = "000000.0-A";', "000000.0-A"))
+        self.assertIsNone(sf.verdict(PASSWORD, ".env", "DB_PASSWORD=2024.12-Summer", "2024.12-Summer"))
+        self.assertEqual(sf.verdict(PASSWORD, "pyproject.toml", 'password-strength = "0.0.3"', "0.0.3"), "version")
+        self.assertEqual(sf.verdict(PASSWORD, "package.json", '"password-validator": "^5.3.0",', "^5.3.0"), "version")
         slack = "https://hooks.slack.com/services/T" + "0" * 8 + "/B" + "0" * 8 + "/" + "X" * 24
         self.assertEqual(sf.verdict("slack-webhook-url", "views/integrations.html", "", slack), "placeholder")
         self.assertIsNone(sf.verdict("hashicorp-tf-password", "terraform/sql.tf", "", "Aa12345678"))

@@ -52,6 +52,13 @@ between minor versions: anything that changes behaviour is called out below.
   sequence about once in 20,000: such a token (a JWT, an API key) was hidden as an example. `your`/`my` now count only
   followed by a credential word (`YOUR-ACCESS-TOKEN`, `my_api_key`, `sk_test_your_secret_key`). Found by the nightly
   property tests.
+- **A password shaped like a version is a finding when it is assigned in code or an environment file**
+  (`password = "2024.12-Summer"`, `DB_PASSWORD=1.2.3-rc`). The generic password rule set aside every version-shaped
+  value as a dependency's version; it still does in manifests and lockfiles (`'@inquirer/password': 4.0.23`,
+  `"password-validator": "^5.3.0"`, `.toml`, `.lock`, `.gradle`).
+- **A vendor's token that a generic rule matched loses no more to a run of six.** A Slack token whose digits held
+  `666666` (about one in 20,000) was set aside as a placeholder when the generic API key rule matched it; a value with
+  a vendor's prefix (`xoxb-`, `ghp_`, `sk_live_`, `AKIA…`) now needs a run of ten, as with the vendor's own rule.
 
 ## [0.15.1] - 2026-10-17
 
