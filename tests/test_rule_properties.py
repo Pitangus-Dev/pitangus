@@ -68,7 +68,7 @@ class RouteGuardTests(unittest.TestCase):
     @given(receiver, identifier, st.sampled_from(GUARDS), identifier, st.booleans(), arguments)
     def test_a_middleware_named_for_authentication_covers_the_routes_after_it(self, prefix, before, word, after, called, args):
         name = f"{prefix}{before if word[0].isupper() else ''}{word}"
-        name += after.capitalize() if not after.startswith(("or", "Or")) else ""
+        name += after.capitalize() if not after.lower().startswith("or") else ""  # `authOr` reads as `author` (`oR` too)
         expression = f"{name}({args})" if called else name
         self.assertTrue(covers(expression), expression)
 
