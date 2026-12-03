@@ -45,6 +45,21 @@ between minor versions: anything that changes behaviour is called out below.
   `rules/tests/`: they plant made-up secrets and hostile input on purpose. The demo sample's `osv-scanner.toml`
   declares two newer lodash 4.17.20 advisories (GHSA-xxjr-mmjv-4gpg, GHSA-r5fr-rjxr-66jc), which the demo still shows.
 
+### Fixed
+
+- **A random token with `_my-` or `-your_` inside is no longer set aside as a placeholder.** The secret filter took
+  `your`/`my` followed by `-` or `_` anywhere in a value as a placeholder word, and base64url tokens produce that
+  sequence about once in 20,000: such a token (a JWT, an API key) was hidden as an example. `your`/`my` now count only
+  followed by a credential word (`YOUR-ACCESS-TOKEN`, `my_api_key`, `sk_test_your_secret_key`). Found by the nightly
+  property tests.
+- **A password shaped like a version is a finding when it is assigned in code or an environment file**
+  (`password = "2024.12-Summer"`, `DB_PASSWORD=1.2.3-rc`). The generic password rule set aside every version-shaped
+  value as a dependency's version; it still does in manifests and lockfiles (`'@inquirer/password': 4.0.23`,
+  `"password-validator": "^5.3.0"`, `.toml`, `.lock`, `.gradle`).
+- **A vendor's token that a generic rule matched loses no more to a run of six.** A Slack token whose digits held
+  `666666` (about one in 20,000) was set aside as a placeholder when the generic API key rule matched it; a value with
+  a vendor's prefix (`xoxb-`, `ghp_`, `sk_live_`, `AKIA…`) now needs a run of ten, as with the vendor's own rule.
+
 ## [0.15.1] - 2026-10-17
 
 ### Upgrade notes
