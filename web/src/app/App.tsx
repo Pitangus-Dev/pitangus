@@ -70,6 +70,17 @@ function App({ user, session }: { user: SessionUser; session: SessionActions }) 
   useEffect(() => { window.scrollTo({ top: 0 }) }, [view])
   const [error, setError] = useState<string | null>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const openRun = useCallback(async (id: string, nextView: View = 'findings') => {
+    setSelectedId(id)
+    setView(nextView)
+    writeRoute(nextView, { run: id })
+    try {
+      const run = await api.get<RunRow>(`/api/runs/${encodeURIComponent(id)}`)
+      setDetail(run)
+      setError(null)
+      return run
+    } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)) }
+  }, [setSelectedId, setView])
   // The domain page's host follows its section in the header crumb (the same cached list the page reads).
   const domainList = useQuery({ ...domainsQuery(), enabled: view === 'domain' })
   const domainHost = view === 'domain' ? domainList.data?.items.find(item => item.id === domainRoute.id)?.host : undefined
@@ -87,7 +98,11 @@ function App({ user, session }: { user: SessionUser; session: SessionActions }) 
           : severities
             ? t('toast.done_severities', { name, count, critical: severities.critical ?? 0, high: severities.high ?? 0 })
             : t('toast.done', { name, count }))
-        if (detail?.id === row.id) void openRun(row.id, 'findings')
+        // The open run finished: refresh its detail where the user is, without moving them to another view.
+        if (detail?.id === row.id) {
+          api.get<RunRow>(`/api/runs/${encodeURIComponent(row.id)}`)
+            .then(setDetail, (caught: unknown) => setError(caught instanceof Error ? caught.message : String(caught)))
+        }
       }
     }
     previous.current = new Map(rows.map(row => [row.id, row.status]))
@@ -113,22 +128,12 @@ function App({ user, session }: { user: SessionUser; session: SessionActions }) 
     await queryClient.invalidateQueries({ queryKey: keys.runs })
     return queryClient.getQueryData<RunRow[]>(keys.runs) ?? []
   }, [queryClient])
-  useEffect(() => { if (runsResult.error) setError(runsResult.error instanceof Error ? runsResult.error.message : String(runsResult.error)) }, [runsResult.error])
+  const runsError = runsResult.error ? (runsResult.error instanceof Error ? runsResult.error.message : String(runsResult.error)) : null
+  const shownError = error ?? runsError
   const latest = useMemo(() => lastAnalysis(rows), [rows])
   const navLabel = navigation.flatMap(group => group.items).find(item => item.id === view)?.label
   const currentTitle = view === 'new' ? t('items.new') : view === 'domain' ? t('items.domains') : view === 'account' ? t('items.account') : navLabel ? t(navLabel) : t('items.overview')
 
-  const openRun = useCallback(async (id: string, nextView: View = 'findings') => {
-    setSelectedId(id)
-    setView(nextView)
-    writeRoute(nextView, { run: id })
-    try {
-      const run = await api.get<RunRow>(`/api/runs/${encodeURIComponent(id)}`)
-      setDetail(run)
-      setError(null)
-      return run
-    } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)) }
-  }, [setSelectedId, setView])
   // Entrar en Hallazgos desde el menú muestra el estado actual; abrir una ejecución concreta pasa por openRun.
   const selectView = (next: View) => { if (next === 'new') setWizardStart({ source: null, domain: null, type: null }); if (next === 'findings') setSelectedId(null); setView(next); setMobileOpen(false); writeRoute(next) }
   // Un CVE concreto del Resumen: la URL lleva su id (lo lee el tracker al montarse) y la vista cambia a la vez.
@@ -221,7 +226,7 @@ function App({ user, session }: { user: SessionUser; session: SessionActions }) 
         ? <nav aria-label={t('breadcrumb')} className="flex min-w-0 items-center gap-1.5 text-sm"><button type="button" onClick={() => selectView('domains')} className="min-h-6 min-w-0 truncate text-app-muted underline-offset-2 hover:text-app-fg hover:underline">{currentTitle}</button>{domainHost && <><CaretRightIcon aria-hidden className="size-3 shrink-0 text-app-subtle max-sm:hidden" /><span aria-current="page" className="truncate font-medium max-sm:hidden">{domainHost}</span></>}</nav>
         : <span className="hidden text-sm font-medium sm:inline">{currentTitle}</span>}</div><div className="flex shrink-0 items-center gap-2 sm:gap-3"><JiraBackgroundWork onNotice={toasts.push} /><LocaleSwitch /><Select value={theme} onValueChange={value => setTheme(value as Theme)}><SelectTrigger aria-label={t('theme.label')} size="sm" className="border-input bg-card text-app-secondary sm:min-w-32">{theme === 'dark' ? <MoonIcon className="size-3.5" /> : theme === 'light' ? <SunIcon className="size-3.5" /> : <MonitorIcon className="size-3.5" />}<span className="hidden min-w-0 flex-1 text-left sm:block">{theme === 'system' ? t('theme.system') : theme === 'light' ? t('theme.light') : t('theme.dark')}</span></SelectTrigger><SelectContent align="end" className="border border-app-line bg-panel p-1 text-app-fg shadow-md"><SelectItem value="system">{t('theme.system')}</SelectItem><SelectItem value="light">{t('theme.light')}</SelectItem><SelectItem value="dark">{t('theme.dark')}</SelectItem></SelectContent></Select>{health.isPending ? <Bone className="hidden h-5 w-32 sm:block" /> : version && <Badge variant="outline" className="hidden border-app-line text-app-muted sm:inline-flex">{t('edition', { version })}</Badge>}<Button aria-label={t('items.new')} onClick={() => selectView('new')}><ScanIcon /><span className="hidden sm:inline">{t('items.new')}</span></Button></div></header>
     <main className="max-w-[1600px] space-y-6 px-4 py-6 sm:px-8 sm:py-8">{session.publicDemo && <PublicDemoNotice />}{view !== 'domain' && view !== 'domains' && <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><h1 className="text-2xl font-semibold tracking-tight">{currentTitle}</h1>{view !== 'new' && <p className="mt-1 max-w-2xl text-sm text-app-muted">{t(DESCRIPTION[view] ?? 'descriptions.default')}</p>}</div>{latest && LAST_RUN_VIEWS.has(view) && <div className="flex items-center gap-2 text-xs text-app-subtle"><ClockIcon className="size-3.5" />{t('last_run', { date: formatDate(latest.created_at) })}</div>}</div>}
-      {error && <div role="alert" className="rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger">{error}</div>}
+      {shownError && <div role="alert" className="rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger">{shownError}</div>}
       {/* Server text is fetched in the reader's language: remount views when it changes. */}
       <Fragment key={i18n.language}>{renderMain()}</Fragment>
       <footer className="border-t border-app-line pt-5 text-xs text-app-subtle"><Trans t={t} i18nKey="footer" values={{ name: BRAND.name }} components={{

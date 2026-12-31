@@ -70,7 +70,7 @@ jobs:
           fi
       # tests/test_server.py serves the panel and follows an asset it references. That build output is not in the
       # repository (every image builds its own), so the tests build it here, the same way the panel job does.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: "22"
       - name: The panel the tests serve
@@ -96,7 +96,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: "22"
       # pnpm at the exact version (and hash) of web/package.json's packageManager, through Node's corepack.
@@ -226,7 +226,7 @@ jobs:
         # In a private repository without GitHub Advanced Security, code scanning does not accept results: CI does
         # not fail because of that (the verdict is the one from the "Analyze" step).
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea  # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
         with:
           sarif_file: ${{ runner.temp }}/pitangus-data/pitangus.sarif
           category: pitangus

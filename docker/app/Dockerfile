@@ -8,7 +8,7 @@
 
 # ---------- 1. web panel ----------
 # Static files are the same on every architecture: build them natively (no emulation in multi-arch builds).
-FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS web
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS web
 WORKDIR /src/web
 # pnpm at the exact version (and hash) of package.json's packageManager, through Node's corepack. pnpm-workspace.yaml
 # holds the supply-chain settings: no install scripts, no release younger than a week, no trust downgrades.
@@ -21,7 +21,7 @@ COPY web/ ./
 RUN mkdir -p /src/pitangus/app && pnpm run build
 
 # ---------- 2. runtime ----------
-FROM python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df AS app
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS app
 ARG VERSION=dev
 # 29.9.0 came out on 2026-10-09: a security exception to the week-old rule (Go 1.26.9's standard library fixes,
 # CVE-2026-78667 and CVE-2026-97031 among them). The exception stops mattering on 2026-10-16.
@@ -80,7 +80,7 @@ FROM ghcr.io/betterleaks/betterleaks@sha256:e3b95b0db6c2735db17165c009b0ad6d9cef
 FROM anchore/grype@sha256:5c88961f4130e830542d441c7ed6c78baa28e799163abac53d2be4923fb5ab7d AS grype
 FROM ghcr.io/zizmorcore/zizmor@sha256:a2eb396d886c053073405c7a980f2139ba2248ec172243cfa3841e57196e8101 AS zizmor
 
-FROM --platform=$BUILDPLATFORM debian:12-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS opengrep
+FROM --platform=$BUILDPLATFORM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS opengrep
 ARG TARGETARCH
 ARG OPENGREP_VERSION=1.30.0
 ARG SHA_AMD64=35779bdd72e92129c8df2a77f0c55e8c08356801ea92591ef32108d6b28d564c
