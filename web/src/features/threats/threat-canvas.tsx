@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  applyNodeChanges, Background, BackgroundVariant, BaseEdge, ConnectionMode, Controls, EdgeLabelRenderer, Handle,
-  MarkerType, NodeResizer, Panel, Position, ReactFlow, ReactFlowProvider, useReactFlow, useStore,
-  type Connection, type Edge, type EdgeChange, type EdgeProps, type Node, type NodeChange, type NodeProps,
+  Background, BackgroundVariant, BaseEdge, ConnectionMode, Controls, EdgeLabelRenderer, Handle,
+  MarkerType, NodeResizer, Panel, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore,
+  NodeChangeset, type Connection, type Edge, type EdgeChangeset, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { ArrowCounterClockwiseIcon, ArrowUUpLeftIcon, CheckIcon, GlobeIcon, LockIcon, PencilSimpleIcon, PlusIcon, SquareIcon, SquaresFourIcon, TrashIcon } from '@phosphor-icons/react'
@@ -139,7 +139,7 @@ const placeLabel = (flow: Flow, offset: Point | null): Flow => {
 function FlowEdge({ id, sourceX: rawSourceX, sourceY: rawSourceY, targetX: rawTargetX, targetY: rawTargetY, sourcePosition, targetPosition, data, selected, markerEnd }: EdgeProps<Edge<FlowData, 'flow'>>) {
   const { t } = useTranslation('threats')
   const labels = useContext(LabelContext)
-  const zoom = useStore(state => state.transform[2])
+  const zoom = useViewportStore(state => state.transform[2])
   const [moving, setMoving] = useState<Point | null>(null)
   const [focused, setFocused] = useState(false)
   const drag = useRef<{ x: number; y: number; from: Point; to: Point | null } | null>(null)
@@ -291,9 +291,11 @@ function Canvas({ model, setModel, threats, catalog, compact = false, readOnly =
   const pendingSelect = useRef<string | null>(null)
   useEffect(() => { const select = pendingSelect.current; pendingSelect.current = null; setNodes(previous => build(model, threats, catalog.kinds, previous, select)) }, [model, threats, catalog.kinds])
 
-  const onNodesChange = useCallback((changes: NodeChange<CanvasNode>[]) => {
+  const onNodesChange = useCallback((changeset: NodeChangeset<CanvasNode>) => {
+    const changes = changeset.toArray()
     setNodes(previous => {
-      let next = applyNodeChanges(changes, previous)
+      // A fresh changeset each time: React may call this updater twice.
+      let next = new NodeChangeset(changes).applyTo(previous)
       // Una frontera arrastra consigo a sus componentes.
       for (const change of changes) {
         if (change.type !== 'position' || !change.position || !change.id.startsWith('b:')) continue
@@ -352,8 +354,8 @@ function Canvas({ model, setModel, threats, catalog, compact = false, readOnly =
     move: (id, offset) => { const current = modelRef.current; setModel({ ...current, flows: current.flows.map(item => item.id === id ? placeLabel(item, offset) : item) }) },
     select: id => { setSelectedFlow(id); setNodes(previous => previous.map(node => node.selected ? { ...node, selected: false } : node)) } }), [readOnly, hint, setModel])
 
-  const onEdgesChange = useCallback((changes: EdgeChange[]) => {
-    const picked = changes.find(change => change.type === 'select')
+  const onEdgesChange = useCallback((changeset: EdgeChangeset<Edge<FlowData, 'flow'>>) => {
+    const picked = changeset.toArray().find(change => change.type === 'select')
     if (picked && picked.type === 'select') setSelectedFlow(picked.selected ? plain(picked.id) : null)
   }, [])
 
@@ -417,7 +419,7 @@ function Canvas({ model, setModel, threats, catalog, compact = false, readOnly =
         connectionMode={ConnectionMode.Loose} deleteKeyCode={['Backspace', 'Delete']}
         // Shift es para mantener la proporción al redimensionar: como tecla de selección por recuadro el
         // panel capturaría el puntero antes que el tirador. La selección múltiple sigue con Cmd/Ctrl.
-        selectionKeyCode={null} colorMode={dark ? 'dark' : 'light'}
+        selectionKeyCode={null} forceColorMode={dark ? 'dark' : 'light'}
         fitView fitViewOptions={{ padding: 0.15 }} minZoom={0.2} maxZoom={2} snapToGrid snapGrid={[8, 8]}>
         <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
         <Controls showInteractive={false} />
