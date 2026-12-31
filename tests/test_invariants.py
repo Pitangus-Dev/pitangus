@@ -490,9 +490,9 @@ class ResolutionTests(unittest.TestCase):
     def run_osv(self, files: dict[str, str], code: int, log: str, payload: dict) -> dict:
         with tempfile.TemporaryDirectory() as folder:
             snapshot = Path(folder) / "snapshot"
-            for path, text in files.items():
+            for path, content in files.items():
                 (snapshot / path).parent.mkdir(parents=True, exist_ok=True)
-                (snapshot / path).write_text(text)
+                (snapshot / path).write_text(content)
             snapshot.mkdir(exist_ok=True)
             fake = lambda key, arguments, snapshot=None, **options: subprocess.CompletedProcess(arguments, code, json.dumps(payload), log)  # noqa: E731
             with patch.object(engines, "_run", side_effect=fake), patch.object(engines, "unavailable", return_value=None):
