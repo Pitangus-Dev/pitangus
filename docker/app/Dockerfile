@@ -8,7 +8,7 @@
 
 # ---------- 1. web panel ----------
 # Static files are the same on every architecture: build them natively (no emulation in multi-arch builds).
-FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS web
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS web
 WORKDIR /src/web
 # pnpm at the exact version (and hash) of package.json's packageManager, through Node's corepack. pnpm-workspace.yaml
 # holds the supply-chain settings: no install scripts, no release younger than a week, no trust downgrades.
