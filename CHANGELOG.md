@@ -47,6 +47,12 @@ between minor versions: anything that changes behaviour is called out below.
 
 ### Fixed
 
+- **A secret Trivy reports with its offset is located there, however much its line repeats.** Where a line was
+  mostly the text Trivy shows around the value (a minified bundle, `var a=1;` over and over), every place it fitted was
+  checked before the offset picked one, and on lines of a few hundred KB that spent the file's budget: the secret was
+  reported without an identity of its own (`over_budget`), so it couldn't be matched with earlier scans. When every
+  report of a line carries an offset that lands on a fit, that place is read alone; otherwise the whole line is
+  searched as before. Found by the nightly property tests, which also had two flaky checks of their own fixed.
 - **A random token with `_my-` or `-your_` inside is no longer set aside as a placeholder.** The secret filter took
   `your`/`my` followed by `-` or `_` anywhere in a value as a placeholder word, and base64url tokens produce that
   sequence about once in 20,000: such a token (a JWT, an API key) was hidden as an example. `your`/`my` now count only
