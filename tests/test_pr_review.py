@@ -120,9 +120,9 @@ class LogicTests(unittest.TestCase):
         def unused(files):
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                for name, text in files.items():
+                for name, content in files.items():
                     (root / name).parent.mkdir(parents=True, exist_ok=True)
-                    (root / name).write_text(text)
+                    (root / name).write_text(content)
                 return sorted((item["name"], item["manifest"], item["line"]) for item in analyze(root)["unused"])
 
         # pip-compile with a sibling .in, checkov used by the Dockerfile: transitive entries are never "unused".
