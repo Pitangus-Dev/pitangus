@@ -1,0 +1,7 @@
+# OSV-Scanner's configuration for this folder (requirements.txt and requirements-dev.txt: the server and its tests),
+# read by tools that scan this repository, such as OpenSSF Scorecard and CI's "Pitangus on itself", which lists what
+# this file hides under Excluded. Each entry says why the advisory doesn't apply and when to look again.
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"  # also CVE-2026-137940: ImageMath integer division and modulo can raise a hardware trap
+reason = "The crash needs an ImageMath divide or modulo over a crafted signed 32-bit image. Pillow is here only because ReportLab draws the PDF reports with it, and ReportLab uses Image and ImageChops, never ImageMath; Pitangus doesn't import Pillow at all, and hands ReportLab only its own logo, never an image from a user or a repository. Every Pillow release is affected (13.0.0, the newest, included). Look again when Pillow publishes a fix."
