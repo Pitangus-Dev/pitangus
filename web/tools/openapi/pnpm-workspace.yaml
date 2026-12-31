@@ -10,3 +10,8 @@ trustPolicy: no-downgrade
 trustPolicyIgnoreAfter: 129600
 blockExoticSubdeps: true
 strictDepBuilds: true
+
+overrides:
+  # @redocly/openapi-core (via openapi-typescript 7.13.0) resolves js-yaml 4.3.2; 4.3.3 fixes GHSA-2xrw-5p2q-h55j (high).
+  # Only `make openapi` runs this, on our own OpenAPI document. Remove once openapi-core brings 4.3.3.
+  'js-yaml@>=4.0.0 <4.3.3': 4.3.3

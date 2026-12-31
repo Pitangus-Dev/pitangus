@@ -25,6 +25,18 @@ between minor versions: anything that changes behaviour is called out below.
   GHSA-462x-pgg6-55fp (medium). Pitangus only hands Pillow its own logo (a PNG in the package), never an image or PDF
   from a user or a repository, so none of these was reachable; the image no longer carries them. Pillow 13's removed
   APIs aren't used by Pitangus or by ReportLab 5.0.1, and the reports render the same.
+- **The docs site's build dependencies** move past their advisories with pinned overrides in
+  `docs-site/pnpm-workspace.yaml`: vite 8.3.8 (GHSA-p4f5-76q4-ffq7, critical, in the dev server), css-select 7.0.0 with
+  domutils 4.1.2 and css-what 8.1.0 (GHSA-67qx-9g9r-35qr and GHSA-42h4-gpjh-8xhf, high, and seven medium ones; svgo,
+  through Astro, still asks for css-select 6), postcss-selector-parser 7.1.8 (GHSA-67xj-gfww-g738), semver 7.8.6
+  (GHSA-rfgr-cjwv-66j6) and js-yaml 4.3.3 (GHSA-2xrw-5p2q-h55j, high), which the OpenAPI type generator
+  (`web/tools/openapi`) gets too. All of them run only while building the docs or generating types, on this
+  repository's own files. The site builds the same.
+- **Two advisories with no fix are declared, not ignored.** Pillow's GHSA-rr9w-vmjp-9cg9 (ImageMath) affects every
+  release, and neither Pitangus nor ReportLab uses ImageMath (`osv-scanner.toml` at the root). orjson's four advisories
+  (GHSA-x24x-6cph-g679, critical, and GHSA-8w9h-qcf8-jg86, GHSA-gxwc-9pfr-x84p, GHSA-xx49-6mph-j9xm) affect every
+  release too; it is in Checkov's environment through policy-sentry, which never calls `dumps` and only `loads` its own
+  bundled IAM data (`docker/checkov/osv-scanner.toml`).
 - **certifi 2026.10.19** (was 2026.7.22): GHSA-6q48-6c7w-9gw2 (critical), the emSign root whose intermediate CAs had
   their keys compromised. certifi is only in the development lock (the tests' HTTP client) and in Checkov's environment
   in the `pitangus-worker` image, where Checkov runs without network; the app image doesn't carry it.
