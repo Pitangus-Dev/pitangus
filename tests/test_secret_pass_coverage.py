@@ -376,23 +376,31 @@ class ListingTests(unittest.TestCase):
 
     @settings(max_examples=100 * SCALE, deadline=None)
     @given(st.text(min_size=8, max_size=60).filter(lambda value: value.strip() and "\n" not in value and "\r" not in value))
+    @example("scanning")    # a word of the engine's own lines: kept, though no value is
     def test_what_the_engines_trace_of_a_candidate_never_stays(self, value):
         """Betterleaks traces every candidate it filters out with its value, and what it decodes: none of it is kept, and
-        neither is anything else Trivy logs at debug level."""
-        betterleaks = [f"6:01PM TRC skipping finding: rule filter finding={value} path=/src/a.js rule_id=generic-api-key\n",
-                       f'6:01PM TRC skipping finding: allow signature found finding={json.dumps(value)} path=/src/a.js rule_id=r\n',
-                       f'6:01PM TRC segment found: original=[1,4] pos=[1,4]: "{value}" -> "#" decoder=percent\n',
-                       f"6:01PM DBG skipping generic-api-key finding ({value}), private-key rule takes precedence\n",
-                       "6:01PM TRC translated rule filter expression filter=\"\n", f"  `{value}`,\n", "])\n",
-                       "6:01PM TRC scanning path path=/src/a.js\n"]
-        keep = secret_coverage.keep_betterleaks()
-        kept = "".join(keep(line) or "" for line in betterleaks)
-        self.assertNotIn(value, kept.replace("/src/a.js", ""))
-        trivy = [f'2026-10-14T18:04:16Z\tERROR\t[terraform parser] Error parsing file\tfile_path="main.tf" cause="{value}"\n',
-                 f'2026-10-14T18:04:16Z\tDEBUG\tWalk error\tfile_path="x" err="{value}"\n', f"  {value}\n",
-                 '2026-10-14T18:04:16Z\tDEBUG\t[secret] Using streaming scanner\tfile_path="a.js"\n']
-        keep = secret_coverage.keep_trivy()
-        self.assertNotIn(value, "".join(keep(line) or "" for line in trivy).replace("a.js", ""))
+        neither is anything else Trivy logs at debug level. What is kept doesn't depend on the value at all: the same
+        lines with another value keep the same text (a value can be a word of the engine's own lines)."""
+        def betterleaks(value: str) -> str:
+            lines = [f"6:01PM TRC skipping finding: rule filter finding={value} path=/src/a.js rule_id=generic-api-key\n",
+                     f'6:01PM TRC skipping finding: allow signature found finding={json.dumps(value)} path=/src/a.js rule_id=r\n',
+                     f'6:01PM TRC segment found: original=[1,4] pos=[1,4]: "{value}" -> "#" decoder=percent\n',
+                     f"6:01PM DBG skipping generic-api-key finding ({value}), private-key rule takes precedence\n",
+                     "6:01PM TRC translated rule filter expression filter=\"\n", f"  `{value}`,\n", "])\n",
+                     "6:01PM TRC scanning path path=/src/a.js\n"]
+            keep = secret_coverage.keep_betterleaks()
+            return "".join(keep(line) or "" for line in lines)
+
+        def trivy(value: str) -> str:
+            lines = [f'2026-10-14T18:04:16Z\tERROR\t[terraform parser] Error parsing file\tfile_path="main.tf" cause="{value}"\n',
+                     f'2026-10-14T18:04:16Z\tDEBUG\tWalk error\tfile_path="x" err="{value}"\n', f"  {value}\n",
+                     '2026-10-14T18:04:16Z\tDEBUG\t[secret] Using streaming scanner\tfile_path="a.js"\n']
+            keep = secret_coverage.keep_trivy()
+            return "".join(keep(line) or "" for line in lines)
+
+        other = value + "\u03a9"
+        self.assertEqual(betterleaks(value), betterleaks(other))
+        self.assertEqual(trivy(value), trivy(other))
 
     def test_a_crash_is_always_kept(self):
         keep = secret_coverage.keep_betterleaks()

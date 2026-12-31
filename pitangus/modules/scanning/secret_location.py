@@ -6,7 +6,9 @@ lines it names and that evidence. Every spot of those lines that fits the eviden
 whole line is searched, so nothing depends on a position being right. A position then picks among the candidates:
 
 * an offset from the start of the file (Trivy's) that lands on a spot that fits pins it: the masked text around it,
-  literal where the engine shows it, has to be there too;
+  literal where the engine shows it, has to be there too. When every report alike carries one and each lands, only
+  those spots are read (`Claim.spot_at`, the same ones the whole search would pin): a line that fits everywhere
+  costs that search only when some offset doesn't land;
 * a column (Betterleaks') that lands on a spot that fits names it only in a file the engine reads in one piece
   (`Claim.column_reach`): past its first read it may count a column from wherever a later piece starts, even in the
   middle of a short line, without saying so;
@@ -71,6 +73,8 @@ class Claim(NamedTuple):
     column_reach: int = 0           # in files up to this many bytes the engine certainly counts `column` from the line's start
     offset: int | None = None       # where it says the value starts in the file (bytes): pins it when the text agrees
     layer: str | None = None        # what names the content when there is no file to read (an image layer's digest)
+    spot_at: Callable[[bytes, int], tuple[int, int, int, int] | None] | None = None
+    # ^ one line: the spot `spots` would give whose value starts at that byte of the line (the smallest), or None
 
 
 class Read(NamedTuple):
@@ -217,6 +221,17 @@ class _Group(NamedTuple):
 
 def _group(claims: Sequence[Claim], members: list[int], line: bytes, start: int, size: int) -> _Group:
     claim = claims[members[0]]
+    if claim.spot_at is not None and all(claims[index].offset is not None for index in members):
+        # Every report carries an offset: when each lands on a spot that fits, that is what the whole search would pin,
+        # at the cost of its window. A line that fits everywhere is searched only when some offset doesn't land.
+        quick: dict[int, tuple[int, int, int, int]] = {}
+        for index in members:
+            spot = claim.spot_at(line, claims[index].offset - start)    # type: ignore[operator]
+            if spot is None:
+                break
+            quick[index] = spot
+        else:
+            return _Group(members, sorted(set(quick.values())), quick, {}, [])
     spots = sorted(set(claim.spots(line))) if claim.spots else []
     at_value: dict[int, tuple[int, int, int, int]] = {}
     for spot in spots:
@@ -650,6 +665,34 @@ def trivy_spots(masked: bytes, line: bytes) -> list[tuple[int, int, int, int]]:
                     begin, finish = where[begin], where[finish - 1] + 1
                 spots.add((begin, finish, begin, finish))
     return sorted(spots)
+
+
+def trivy_spot_at(masked: bytes, line: bytes, here: int) -> tuple[int, int, int, int] | None:
+    """The spot `trivy_spots` would give on `line` whose value starts at byte `here` (the smallest), looked for there
+    alone: a masked run starting at `here`, as written or without carriage returns."""
+    shape = _masked_pieces(masked)
+    if shape is None or not 0 <= here < len(line):
+        return None
+    pieces, runs = shape
+    _charge(len(line) if b"\r" in line else 0)
+    found = []
+    for text, where in _variants(line):
+        position = here
+        if where is not None:
+            position = bisect_left(where, here)
+            if position >= len(where) or where[position] != here:
+                continue
+        for start, end in runs:
+            at = position - start
+            if at < 0 or at + len(masked) > len(text):
+                continue
+            _charge(len(masked))
+            if all(text.startswith(piece, at + offset) for offset, piece in pieces):
+                begin, finish = position, at + end
+                if where is not None:
+                    begin, finish = where[begin], where[finish - 1] + 1
+                found.append((begin, finish, begin, finish))
+    return min(found) if found else None
 
 
 def _fits(masked: bytes, line: bytes, at: int) -> bool:

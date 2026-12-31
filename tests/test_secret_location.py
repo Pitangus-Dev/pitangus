@@ -22,7 +22,6 @@ Docker).
 
 import base64
 import hashlib
-import json
 import os
 import random
 import string
@@ -398,9 +397,10 @@ class BudgetTests(unittest.TestCase):
                                      None)
 
     @staticmethod
-    def trivy(path: str, masked: bytes) -> secret_location.Claim:
+    def trivy(path: str, masked: bytes, offset: int | None = None) -> secret_location.Claim:
         from functools import partial
-        return secret_location.Claim("generic", path, 1, 1, ("trivy", "generic", masked), partial(secret_location.trivy_spots, masked), None)
+        return secret_location.Claim("generic", path, 1, 1, ("trivy", "generic", masked), partial(secret_location.trivy_spots, masked), None,
+                                     offset=offset, spot_at=partial(secret_location.trivy_spot_at, masked))
 
     def resolve(self, root: Path, claims: list) -> tuple[list, float, int]:
         """The reads, the seconds they took and the bytes of work counted."""
@@ -432,6 +432,32 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(reads[2].names.identity, secret_identity.identity(A))
         self.assertLessEqual(work, 3 * secret_location.FILE_BUDGET)
         self.assertLess(seconds, 20)
+
+    def test_a_trivy_offset_that_lands_is_read_on_a_line_that_fits_everywhere(self):
+        # The nightly's minified bundle: what Trivy shows around the value is everywhere on the line, so searching the
+        # whole line spends the budget; its offset lands on a spot that fits, and that is all it costs.
+        bundle = b"var a=1;" * 250_000
+        content = bundle + A.encode() + b";" + bundle + b"\n"
+        masked = b"var a=1;" * 30 + b"*" * len(A) + b";var a=1"   # its longest piece is at every eighth byte
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "bundle.js").write_bytes(content)
+            reads, _, work = self.resolve(root, [self.trivy("bundle.js", masked, len(bundle))])
+            # An offset that lands on no spot is searched for as if it had none.
+            wrong = self.resolve(root, [self.trivy("bundle.js", masked, len(bundle) + 1)])[0]
+            without = self.resolve(root, [self.trivy("bundle.js", masked)])[0]
+        self.assertFalse(reads[0].spent)
+        self.assertEqual(reads[0].names.identity, secret_identity.identity(A))
+        self.assertLess(work, 2 * len(content))
+        self.assertEqual(wrong, without)
+
+    @settings(max_examples=300 * SCALE, deadline=None)
+    @given(line=st.binary(max_size=80).map(lambda raw: bytes(b"ab;*\r="[byte % 6] for byte in raw)),
+           masked=st.binary(min_size=1, max_size=14).map(lambda raw: bytes(b"ab;*="[byte % 5] for byte in raw) + b"*"))
+    def test_what_an_offset_finds_alone_is_what_the_whole_search_pins(self, line, masked):
+        spots = secret_location.trivy_spots(masked, line)
+        for here in range(-1, len(line) + 1):
+            self.assertEqual(secret_location.trivy_spot_at(masked, line, here), min((spot for spot in spots if spot[2] == here), default=None))
 
     def test_past_the_resolution_s_budget_every_report_left_is_unlinkable_and_says_so(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -510,6 +536,12 @@ class RegistryTests(unittest.TestCase):
         record["source"]["uid"] = key
         return save_and_apply(self.data_dir, record, created_at=self.clock.isoformat())
 
+    def repository(self) -> str:
+        # Its own repository for every example: setUp runs once for all of a test's examples, and an example that
+        # repeated another's inputs (or Hypothesis running one again) would find that one's history in the registry.
+        self.examples = getattr(self, "examples", 0) + 1
+        return f"github#example-{self.examples}"
+
     def decisions(self, key: str) -> dict:
         return triage.load(self.data_dir).get(key, {})
 
@@ -533,14 +565,14 @@ class RegistryTests(unittest.TestCase):
     @example(values=[A, B], cut=0.5, shape={"kind": "code", "size": 8, "seed": 0, "ending": "\r", "above": 1}, generic=False, seed=0)
     def test_a_value_changed_in_place_never_inherits_the_triage_of_the_one_before(self, values, cut, shape, generic, seed):
         before, after = (parse(self.root, build([value], [cut], **shape, generic=[generic]), seed) for value in values)
-        self.changed_in_place(f"github#{hashlib.sha256(repr((values, cut, shape)).encode()).hexdigest()[:12]}", before, after)
+        self.changed_in_place(self.repository(), before, after)
 
     @settings(max_examples=8 * SCALE, deadline=None)
     @given(seeds=st.lists(st.integers(0, 2**32), min_size=2, max_size=2, unique=True), ending=st.sampled_from(["\n", "\r\n"]))
     @example(seeds=[1, 2], ending="\n")
     def test_a_rotated_key_never_inherits_the_triage_of_the_one_before(self, seeds, ending):
         before, after = (parse_key(self.root, pem(seed, 20).replace("\n", ending).encode()) for seed in seeds)
-        self.changed_in_place(f"github#key-{seeds[0]}-{seeds[1]}", before, after)
+        self.changed_in_place(self.repository(), before, after)
 
     def test_an_unlinkable_secret_is_never_fixed_while_its_file_still_reports_its_rule(self):
         """Nobody can tell whether the secret before is the one there now: it stays open, unverified."""
@@ -608,8 +640,7 @@ class RealEnginesTests(RegistryTests):
             for tool in ("betterleaks", "trivy"):
                 self.assertLessEqual(sum(1 for item in found if tool in [item["tool"], *(item.get("also_detected_by") or [])]
                                          and item["identity"] == secret_identity.identity(value)), copies)
-        self.changed_in_place(f"github#real-{hashlib.sha256(json.dumps([values, cut, shape, copies]).encode()).hexdigest()[:12]}",
-                              before, after)
+        self.changed_in_place(self.repository(), before, after)
 
     def test_columns_count_from_the_line(self):
         """What engines.BETTERLEAKS_ONE_PIECE rests on: in a file no bigger than it, its columns count from the line's

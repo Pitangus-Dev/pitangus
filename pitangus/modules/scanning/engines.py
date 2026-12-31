@@ -1206,7 +1206,8 @@ def _trivy_claim(entry: dict, target: str) -> secret_location.Claim:
     offset = entry.get("Offset") if isinstance(entry.get("Offset"), int) and not isinstance(entry.get("Offset"), bool) else None
     return secret_location.Claim(rule, target, first, last, ("trivy", rule, match), partial(secret_location.trivy_spots, masked),
                                  partial(secret_location.trivy_block, masked, code, first), offset=offset,
-                                 layer=str(layer.get("DiffID") or layer.get("Digest") or "") or None)
+                                 layer=str(layer.get("DiffID") or layer.get("Digest") or "") or None,
+                                 spot_at=partial(secret_location.trivy_spot_at, masked))
 
 
 def named(finding: Finding, read: secret_location.Read, value: secret_identity.Names | None = None, earlier: str | None = None) -> None:
