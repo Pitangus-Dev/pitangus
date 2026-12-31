@@ -103,7 +103,7 @@ To check the files attached to a release instead, download them from its page in
 
 ```bash
 # 3. The manifest's signature: it must come from the release workflow of a v* tag.
-V=0.15.1   # the release you downloaded
+V=0.15.2   # the release you downloaded
 cosign verify-blob \
   --bundle pitangus-$V-images.json.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
