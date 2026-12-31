@@ -103,7 +103,7 @@ Para comprobar en cambio los archivos adjuntos a un release, descárgalos de su 
 
 ```bash
 # 3. La firma del manifiesto: tiene que venir del workflow de release de una etiqueta v*.
-V=0.15.1   # el release que descargaste
+V=0.15.2   # el release que descargaste
 cosign verify-blob \
   --bundle pitangus-$V-images.json.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \

@@ -7,6 +7,14 @@ between minor versions: anything that changes behaviour is called out below.
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-31
+
+### Upgrade notes
+
+- **Nothing to do, but do update.** No database or data migrations and no new settings; `make update` is all it takes.
+  It brings security fixes: the SSRF checks now see the IPv4 inside a NAT64 or IPv4-mapped IPv6 address, and the app
+  image carries Pillow 13 (a critical advisory in 12.x).
+
 ### Security
 
 - **The SSRF checks judge IPv6 addresses that carry an IPv4 by that IPv4.** Python's `ipaddress` calls NAT64 addresses
